@@ -6,7 +6,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#1d2a6d;--paper:#fff;--bg:#e8ecf7;--red:#d7263d;--ok:#138a5b;--line:#c9d0e8}
-*{box-sizing:border-box}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Be Vietnam Pro',sans-serif}
 header{background:var(--ink);color:#fff;padding:18px 16px}h1{margin:0;font-size:24px;font-weight:800}
 main{max-width:620px;margin:auto;padding:12px 12px 90px}
@@ -24,7 +24,8 @@ input[type=text]{width:100%;margin-bottom:8px}
 #exams button.sel{background:var(--ink);border-color:var(--ink);color:#fff}
 .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .grid button{padding:6px 0;font-size:14px;border-color:var(--line)}
-.grid .ok{background:#e0f4ea;border-color:var(--ok)}.grid .no{background:#fde6e9;border-color:var(--red);color:var(--red)}
+.grid .ok{background:#e0f4ea;border-color:var(--ok)}.grid .no{background:#fde6e9;border-color:var(--red);color:var(--red)}.grid .chg{background:#fff3cd;border-color:#d9a92b}
+.row{display:flex;gap:8px}.row .main{flex:1}#key.ro button{cursor:default}
 .score{font-size:64px;font-weight:800;color:var(--red);line-height:1.1}
 canvas{width:100%;border-radius:8px}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
@@ -45,13 +46,11 @@ small{display:block;font-weight:400}summary{cursor:pointer;font-weight:600}detai
 <header><h1>Chấm trắc nghiệm</h1><div id="info">Chưa chọn đề</div></header>
 <main>
 <section id="s0" class="on">
- <div class="card"><h2>File đáp án</h2>
-  <label class="btn main">Tải file đáp án lên<input id="file" type="file" accept=".xlsx,.xls,.csv,.txt,.docx" hidden></label>
-  <p id="load">Nhận Excel, CSV, Word hoặc TXT.</p>
-  <button id="sample">Tải file mẫu</button></div>
  <div class="card"><h2>Chọn đề để chấm</h2><div id="exams"></div></div>
  <div id="panel" hidden><button class="main" id="go">Quét chấm bài</button>
-  <div class="card" style="margin-top:12px"><h2 id="kt">Bảng đáp án</h2><p>Bấm vào câu để sửa.</p><div id="key" class="grid"></div></div></div>
+  <div class="card" style="margin-top:12px"><h2 id="kt">Bảng đáp án</h2><p id="khint"></p>
+   <div class="row"><button id="editk">Chỉnh sửa đáp án</button><button class="main" id="savek" hidden>Lưu đáp án</button><button id="cancelk" hidden>Huỷ</button></div>
+   <div id="key" class="grid" style="margin-top:10px"></div></div></div>
 </section>
 <section id="s1">
  <div class="card">  <button class="main" id="again">Quét bằng camera</button><label class="btn" style="margin-top:8px">Hoặc chụp ảnh phiếu<input id="photo" type="file" accept="image/*" capture="environment" hidden></label>
@@ -66,67 +65,58 @@ small{display:block;font-weight:400}summary{cursor:pointer;font-weight:600}detai
 </main>
 <div id="cam" hidden><video id="video" playsinline muted></video><p id="hint"></p><button id="close">Đóng camera</button></div>
 <nav><button class="on">Đề thi</button><button>Chấm bài</button><button>Kết quả</button></nav>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
 <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js"></script>
 <script>
 const $=id=>document.getElementById(id),L='ABCD';
+const DEF=[
+ 'DDBCACDCADCBADCBABCACBABDACCBDDBCADDABAB','CDBCBBCBBAABBCADAABADDBACADCDCDDBACDCCAD','BBDCBBCACDDBABADACDABADBCDDCABCDCBCAACDA','BBCCBBCCDBADBCBAADADDCABCABCACADCADBDADD','CDBABABBDCADACCAADCDCBBDBDBBACDCCACBADAD',
+ 'CABCADBBCBDCBADDACACDDBDDABAACABCCBACBDD','BABAABDDADBABDDCACDBCACBDCCADABCDACBCDCB','BAABADBBDDCCDABCBBAACDCCDCADCBBCCAADDBDA','CCDDBDAADACDBBCBDACACAACABCBBDBCADDACBBD','AACBCABDAABBCACDBDDCBDCDDACBBDACDCBCAABD',
+ 'BCCADDBAACBBCADBCDABCAACBADBDBABDACCDDCD','DCAABCBBCDABADABBCBDACDCBBACDCCDAADDADCB','CCDADBBCDBABCBCCAADADBADADCACBDACACDBBDB','DAABABCACDADDBCCADBCCBDBCCDABDABCBDACADB','AADCDCDABDBCDDCBDDBACABCBCAADAABCBACCBDB',
+ 'CADBCDBCACBADBCDADDBADCDBCCDBAABCCABDABA','BADBABDABDDCADDACCBCCBCACDDBABABDACBDACC','ACABCACBBDBADACACACBDDCBCBBDAACDBDBDACDD','ACDACDDAABBDDACBCCADBCDDBBACDCBBABCCADAB','DACBBCDDBBADBDAABDABCCADDACACBABDCCDCBCA',
+ 'BBDDCDCDCAABBDCCDABABAADDBCCBCDBBAACDCAA','DBAADCDBDCCBCCDADABDDCBBCABACBAABDCADCBA','CACCBABABACDDBDBCAACDBDCDADDCBBACADBADBC','BDBDCDABDBDADBACCADABBACCDBCDAACBCADABCC','CADDBCACBDDCBACAABDBCADDABDBACACBBCBDDCA',
+ 'AACBCBADADAADACBAADDBBCCDDCBDCABBDCCBBCD','BADACBDDAADBCBACCADACDBCBDBADABDCBCCBDAC','ADACABBAABDDBDDACDCDBDBCBDCDCACACBABACCB','BAABDABDBBCBACBBDCADBADCDACADDCABCCDACCD','ACADCCDBDCABBCDABBABABCAADDBCAABCDDCDCBD',
+ 'BAACDABDACCBBDBCDBDCCBCADAABDCCBADABDADC','AACADCBBCDCAABBDCBABBCCDDCADDABDABADCDCB','DCDCACACDABBCCBDDAABBDABADDABBCCABCDDCBA','DCBBADACAABADCDDCCDACDBBCCABADDBCABABCBD','CCDBBCBDCBCAABCDDCAACBBADDABDACBAADDCDAB',
+ 'ABDBACDADACBBACAACDDAACDDBCCBABDCBCDCDBB','ADCDAACDCACBCDDADCABABCBCABDBBABDABCCBDD','BDCBBCDDBDADCDDCACBAADAABBCACCAADBBCADCB','AADABCDACABDDADDBBCCDCBABCBBACACDBACDDBC','BCCDCACDBABDCACABBAABCDDAADDABDCBADCDBBC',
+ 'DACBBACBAABDBADCCDCBADCAACADCBADDBCBDCBD','ADBDBCABABDADABCDCDCABDCDACABBCBBDACCDCA','BAACBDCAABCADCDDBDBADCABCADBBDCDDCCBBACA','ABCCADBADCDBCAABDBDDAADBDCBCADDCAABCBCBC','ADBADDABCAACBCACDDABDBCACBBCADBDBCCDCBDA',
+ 'DBCDBDDAADADAABBACCBCDAADACCBBDDBCCBACBC','CAADBBCDBACDDBDAADBBCCBADCBABDACAACBDCCD','DCAACACDCBBDABBDDABBCADBCDACADDBCCAACBDB','CADCDCADBBDDCBCCBAABBDBCDDBABCDCABAACADA','ADCDBADBCABCACDADCABCBCDDBACCABABDADBBDC',
+ 'ABCDABCDABCDABCDABCDABCDABCDABCDABCDABCD','BCDABCDABCDABCDABCDABCDABCDABCDABCDABCDA','CDABCDABCDABCDABCDABCDABCDABCDABCDABCDAB','DABCDABCDABCDABCDABCDABCDABCDABCDABCDABC','ABDCABDCABDCABDCABDCABDCABDCABDCABDCABDC',
+ 'BCADBCADBCADBCADBCADBCADBCADBCADBCADBCAD','CADBCADBCADBCADBCADBCADBCADBCADBCADBCADB','DBACDBACDBACDBACDBACDBACDBACDBACDBACDBAC','ACBDACBDACBDACBDACBDACBDACBDACBDACBDACBD','BDCABDCABDCABDCABDCABDCABDCABDCABDCABDCA',
+ 'ABCDABCDABCDABCDABCDABCDABCDABCDABCDABCD','BCDABCDABCDABCDABCDABCDABCDABCDABCDABCDA','CDABCDABCDABCDABCDABCDABCDABCDABCDABCDAB','DABCDABCDABCDABCDABCDABCDABCDABCDABCDABC','ABDCABDCABDCABDCABDCABDCABDCABDCABDCABDC',
+ 'BCADBCADBCADBCADBCADBCADBCADBCADBCADBCAD','CADBCADBCADBCADBCADBCADBCADBCADBCADBCADB','DBACDBACDBACDBACDBACDBACDBACDBACDBACDBAC','ACBDACBDACBDACBDACBDACBDACBDACBDACBDACBD','BDCABDCABDCABDCABDCABDCABDCABDCABDCABDCA',
+ 'CABDCABDCABDCABDCABDCABDCABDCABDCABDCABD'
+];
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{alert('Trình duyệt không lưu được dữ liệu')}};
-let keys=read('keys',{}),results=read('results2',[]),cur=null,ans=null,sbd=0,open=1;
+const savedKeys=()=>Object.fromEntries(Object.entries(read('keys',{})).filter(([,v])=>Array.isArray(v)&&v.length===40&&v.every(c=>L.includes(c))));
+let keys={...Object.fromEntries(DEF.map((s,i)=>[i+1,s.split('')])),...savedKeys()},results=read('results2',[]),cur=null,ans=null,sbd=0,open=1,draft=null;
 const HS=['Trang','Trâm','Hương','Duy'];
 const xy=(q,i)=>[(q<20?450:1300)+i*100,720+(q%20)*100];
+const unsaved=()=>!!(draft&&cur&&draft.some((v,i)=>v!==(keys[cur]?.[i]||'')));
 
 document.querySelectorAll('nav button').forEach((b,n)=>b.onclick=()=>{
  document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));
  b.classList.add('on');$('s'+n).classList.add('on')});
 
-function drawExams(){
+function drawExams(note){
  $('exams').innerHTML='';
  for(let d=1;d<=71;d++){const b=document.createElement('button');b.textContent=d;
   b.className=(keys[d]?'has ':'')+(cur==d?'sel':'');
-  b.onclick=()=>{cur=d;ans=null;$('result').hidden=$('cvcard').hidden=$('save').hidden=true;drawExams();$('panel').scrollIntoView({behavior:'smooth'})};$('exams').append(b)}
- const k=keys[cur]||[];
+  b.onclick=()=>{cur=d;draft=null;ans=null;$('result').hidden=$('cvcard').hidden=$('save').hidden=true;drawExams();$('panel').scrollIntoView({behavior:'smooth'})};$('exams').append(b)}
+ const baseK=keys[cur]||[],k=draft||baseK,ed=!!draft;
  $('panel').hidden=!cur;$('kt').textContent=`Bảng đáp án đề ${cur}`;
- $('info').textContent=cur?`Đang chấm đề ${cur}`+(k.filter(Boolean).length<40?' (chưa đủ đáp án)':''):'Chưa chọn đề';
- cells($('key'),k,i=>{if(!cur)return alert('Chọn đề trước');const a=keys[cur]||Array(40).fill('');
-  a[i]=L[(L.indexOf(a[i]||'?')+1)%4];keys[cur]=a;write('keys',keys);drawExams();if(ans)show()});
+ $('info').textContent=cur?`Đang chấm đề ${cur}`+(baseK.filter(Boolean).length<40?' (chưa đủ đáp án)':''):'Chưa chọn đề';
+ $('editk').hidden=ed;$('savek').hidden=!ed;$('cancelk').hidden=!ed;$('savek').disabled=!unsaved();
+ $('khint').textContent=ed?'Đang chỉnh sửa: bấm vào câu để đổi A/B/C/D, xong bấm "Lưu đáp án".':(note||'Bấm "Chỉnh sửa đáp án" nếu muốn đổi đáp án.');
+ $('key').className=ed?'grid':'grid ro';
+ cells($('key'),k,i=>{if(!draft)return;draft[i]=L[(L.indexOf(draft[i]||'?')+1)%4];drawExams()},null,ed?baseK:null);
 }
-function cells(el,a,tap,key){el.innerHTML='';for(let i=0;i<40;i++){const b=document.createElement('button');
- b.textContent=`${i+1}. ${a[i]||'-'}`;if(key)b.className=a[i]===key[i]?'ok':'no';b.onclick=()=>tap(i);el.append(b)}}
+function cells(el,a,tap,key,mark){el.innerHTML='';for(let i=0;i<40;i++){const b=document.createElement('button');
+ b.textContent=`${i+1}. ${a[i]||'-'}`;if(key)b.className=a[i]===key[i]?'ok':'no';else if(mark&&a[i]!==mark[i])b.className='chg';b.onclick=()=>tap(i);el.append(b)}}
+$('editk').onclick=()=>{if(!cur)return;draft=[...(keys[cur]||Array(40).fill(''))];drawExams()};
+$('cancelk').onclick=()=>{draft=null;drawExams()};
+$('savek').onclick=()=>{if(!cur||!draft)return;keys[cur]=[...draft];write('keys',keys);draft=null;drawExams(`Đã lưu đáp án đề ${cur}.`);if(ans)show()};
 
-// Đọc được 3 kiểu: mỗi đề 1 hàng, mỗi đề 1 cột, hoặc văn bản "Đề 1: 1A 2B ..."
-const exam=s=>{const m=String(s).normalize('NFC').match(/^\s*(?:(?:mã\s*)?đề(?:\s*số)?\s*)?0*(\d{1,3})\s*$/i);return m&&m[1]>=1&&m[1]<=71?+m[1]:0};
-const letter=s=>{s=String(s).trim().toUpperCase();return /^[ABCD]$/.test(s)?s:''};
-function fromRows(rows,out){
- const head=rows.findIndex(r=>r.filter(c=>/^\s*(câu\s*)?\d+\s*$/i.test(c)).length>=40&&!r.some(c=>/đề \d/i.test(c)));
- const col=rows.findIndex(r=>r.filter(c=>/đề/i.test(c)&&exam(c)).length>0&&/câu/i.test(r[0]));
- if(col>=0)rows[col].forEach((c,j)=>{const d=exam(c);if(j&&d)for(const r of rows.slice(col+1)){const q=parseInt(String(r[0]).replace(/\D/g,''));if(q>=1&&q<=40&&letter(r[j]))(out[d]=out[d]||Array(40).fill(''))[q-1]=letter(r[j])}});
- else if(head>=0){const q=rows[head].map(c=>parseInt(String(c).replace(/\D/g,'')));
-  for(const r of rows.slice(head+1)){const d=exam(r[0]);if(d)r.forEach((c,j)=>{if(j&&q[j]>=1&&q[j]<=40&&letter(c))(out[d]=out[d]||Array(40).fill(''))[q[j]-1]=letter(c)})}}
-}
-function fromText(t,out){
- const p=t.normalize('NFC').split(/(?:mã\s*đề|đề)(?:\s*số)?\s*:?\s*0*(\d+)/i);
- for(let i=1;i<p.length;i+=2){const d=+p[i];if(d<1||d>71)continue;
-  for(const m of p[i+1].matchAll(/(\d+)\s*[.\-:)]?\s*([ABCD])(?![A-Za-zÀ-ỹ])/g))if(m[1]>=1&&m[1]<=40)(out[d]=out[d]||Array(40).fill(''))[m[1]-1]=m[2]}
-}
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const out={};
- try{const buf=await f.arrayBuffer();
-  if(/docx$/i.test(f.name))fromText((await mammoth.extractRawText({arrayBuffer:buf})).value,out);
-  else if(/txt$/i.test(f.name))fromText(new TextDecoder().decode(buf),out);
-  else{const wb=/csv$/i.test(f.name)?XLSX.read(new TextDecoder().decode(buf),{type:'string'}):XLSX.read(buf);
-   for(const n of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''}).map(r=>r.map(c=>String(c).normalize('NFC')));
-    const d=exam(n);
-    if(d&&/câu/i.test(rows[0]?.[0])){for(const r of rows.slice(1)){const q=parseInt(r[0]);if(q>=1&&q<=40&&letter(r[1]))(out[d]=out[d]||Array(40).fill(''))[q-1]=letter(r[1])}}
-    else fromRows(rows,out)}}
-  const n=Object.keys(out).length;if(!n)throw 0;
-  Object.assign(keys,out);write('keys',keys);
-  const thieu=Object.keys(out).filter(d=>out[d].filter(Boolean).length<40);
-  $('load').textContent=`Đã nạp ${n} đề.`+(thieu.length?` Đề thiếu câu: ${thieu.join(', ')}`:'');drawExams();
- }catch{$('load').textContent='Không đọc được file. Hãy tải file mẫu và điền theo đúng dạng.'}
- e.target.value=''};
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download=name;a.click()}
-$('sample').onclick=()=>download('mau_dap_an.csv',['Đề,'+[...Array(40)].map((_,i)=>i+1),...[...Array(71)].map((_,i)=>i+1+','.repeat(40))].join('\n'));
 
 async function ready(){for(let i=0;i<150;i++){if(window.cv instanceof Promise)window.cv=await window.cv;if(window.cv&&cv.Mat)return;await new Promise(r=>setTimeout(r,200))}throw Error('Chưa tải được OpenCV, kiểm tra mạng')}
 function scan(img){
@@ -170,6 +160,8 @@ function done(){base=$('cv').getContext('2d').getImageData(0,0,2100,2970);$('msg
 let stream=null,run=0;
 function stop(){run++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('cam').hidden=true}
 async function start(){
+ if(unsaved())return alert('Bạn đang sửa đáp án chưa lưu. Hãy bấm "Lưu đáp án" hoặc "Huỷ" trước khi quét.');
+ if(draft){draft=null;drawExams()}
  if(!complete())return alert('Đề này chưa đủ 40 đáp án.');
  stop();const id=run,v=$('video');clear();document.querySelectorAll('nav button')[1].click();
  $('msg').textContent='';$('cam').hidden=false;$('hint').textContent='Đang mở camera…';
@@ -191,6 +183,8 @@ async function start(){
 $('go').onclick=$('again').onclick=start;$('close').onclick=stop;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
 $('photo').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';
+ if(unsaved())return $('msg').textContent='Bạn đang sửa đáp án chưa lưu ở tab Đề thi. Hãy bấm "Lưu đáp án" hoặc "Huỷ" trước khi chấm.';
+ if(draft){draft=null;drawExams()}
  if(!complete())return $('msg').textContent='Chọn một đề đã đủ 40 đáp án trước khi chấm.';
  clear();$('msg').textContent='Đang chấm…';
  try{await ready();ans=scan(await createImageBitmap(f));done()}
